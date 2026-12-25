@@ -8,6 +8,7 @@
 
     <application
         android:label="Borç Defteri"
+        android:icon="@drawable/ic_launcher"
         android:theme="@android:style/Theme.Material.Light.NoActionBar"
         android:allowBackup="true">
 
