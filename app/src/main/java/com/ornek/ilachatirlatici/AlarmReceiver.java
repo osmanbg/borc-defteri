@@ -1,54 +1,46 @@
 package com.ornek.ilachatirlatici;
 
-import android.app.*;
-import android.content.*;
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.media.AudioAttributes;
+import android.media.RingtoneManager;
+import android.net.Uri;
 import android.os.Build;
 
 public class AlarmReceiver extends BroadcastReceiver {
-    private static final String CHANNEL="ilac_hatirlatma";
-    @Override public void onReceive(Context context, Intent intent) {
-        String id=intent.getStringExtra("medicineId");
-        String name=intent.getStringExtra("name");
-        String amount=intent.getStringExtra("amount");
-        String date=intent.getStringExtra("date");
-        if(id==null || date==null) return;
-        if(Store.isTaken(context,id,date)) { scheduleNext(context,id); return; }
-
-        createChannel(context);
-        Intent taken=new Intent(context,TakenReceiver.class);
-        taken.putExtra("medicineId",id); taken.putExtra("date",date);
-        PendingIntent action=PendingIntent.getBroadcast(context, id.hashCode() ^ date.hashCode(), taken,
+    @Override public void onReceive(Context context, Intent intent){
+        NotificationManager nm=(NotificationManager)
+                context.getSystemService(Context.NOTIFICATION_SERVICE);
+        if(nm==null) return;
+        Uri sound=RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION);
+        AudioAttributes attrs=new AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build();
+        if(Build.VERSION.SDK_INT>=Build.VERSION_CODES.O){
+            NotificationChannel ch=new NotificationChannel("odeme_hatirlatma",
+                    "Ödeme hatırlatmaları",NotificationManager.IMPORTANCE_HIGH);
+            ch.setSound(sound,attrs); ch.enableVibration(true);
+            nm.createNotificationChannel(ch);
+        }
+        Intent open=new Intent(context,MainActivity.class);
+        open.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        PendingIntent pi=PendingIntent.getActivity(context,1,open,
                 PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
-        Notification.Builder b=Build.VERSION.SDK_INT>=26
-                ? new Notification.Builder(context,CHANNEL)
+        Notification.Builder b=Build.VERSION.SDK_INT>=Build.VERSION_CODES.O
+                ? new Notification.Builder(context,"odeme_hatirlatma")
                 : new Notification.Builder(context);
         b.setSmallIcon(android.R.drawable.ic_dialog_info)
-         .setContentTitle("İlaç zamanı: "+name)
-         .setContentText("Alınacak miktar: "+amount+". Aldıysanız işaretleyin.")
-         .setAutoCancel(true)
-         .addAction(android.R.drawable.checkbox_on_background,"Aldım",action);
-        NotificationManager nm=(NotificationManager)context.getSystemService(Context.NOTIFICATION_SERVICE);
-        if(nm!=null) nm.notify(id.hashCode(),b.build());
-
-        // 15-minute follow-up, unless marked as taken before then.
-        AlarmManager am=(AlarmManager)context.getSystemService(Context.ALARM_SERVICE);
-        Intent again=new Intent(context,FollowUpReceiver.class);
-        again.putExtras(intent);
-        PendingIntent f=PendingIntent.getBroadcast(context,id.hashCode() ^ 1515,again,
-                PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
-        if(am!=null) am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,System.currentTimeMillis()+15*60*1000L,f);
-        scheduleNext(context,id);
-    }
-
-    private void scheduleNext(Context c,String id){
-        for(Medicine m:Store.getMedicines(c)) if(m.id.equals(id)){ Scheduler.scheduleNext(c,m); break; }
-    }
-    static void createChannel(Context c){
-        if(Build.VERSION.SDK_INT>=26){
-            NotificationChannel ch=new NotificationChannel(CHANNEL,"İlaç hatırlatmaları",NotificationManager.IMPORTANCE_HIGH);
-            ch.setDescription("İlaç saatlerinde hatırlatma ve 15 dakika sonra tekrar bildirim.");
-            NotificationManager nm=(NotificationManager)c.getSystemService(Context.NOTIFICATION_SERVICE);
-            if(nm!=null) nm.createNotificationChannel(ch);
-        }
+         .setContentTitle(intent.getStringExtra("title"))
+         .setContentText(intent.getStringExtra("text"))
+         .setContentIntent(pi).setAutoCancel(true)
+         .setSound(sound,attrs)
+         .setVibrate(new long[]{0,400,200,400})
+         .setPriority(Notification.PRIORITY_HIGH);
+        nm.notify((int)(System.currentTimeMillis()%100000),b.build());
     }
 }
